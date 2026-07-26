@@ -34,22 +34,26 @@ via het thuisnetwerk.
 - We trimmen dit tot de **150.000 meest frequente** schone Nederlandse woorden,
   L2-genormaliseerd en opgeslagen als `float16` → **~90 MB**
   (`model/vectors.f16.npy` + `model/vocab.txt`).
-- Het `.npy`-bestand staat in **Git LFS** (zie `.gitattributes`).
+- Deze bestanden staan **niet in de repo** maar bouw je lokaal in één stap (zie
+  hieronder). De `.gitattributes` bevat wel een Git LFS-regel, mocht je het model
+  zelf aan LFS willen toevoegen — zie *Deployment* onderaan waarom het hier niet
+  is meegeleverd.
 
-### Model opnieuw bouwen
+### Model bouwen (eenmalig, ~570 MB download)
 
 ```bash
-python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements-dev.txt
-python -m spacy download nl_core_news_lg
-python tools/extract_model.py 150000        # aantal woorden is instelbaar
+./build_model.sh            # maakt .venv, installeert deps, download + trimt model
+# of handmatig, met instelbaar aantal woorden:
+#   pip install -r requirements-dev.txt
+#   python -m spacy download nl_core_news_lg
+#   python tools/extract_model.py 150000
 ```
 
 ## Draaien
 
 ```bash
 git clone <repo> && cd semantle-solver
-git lfs pull                 # haalt model/vectors.f16.npy op
+./build_model.sh             # eenmalig: bouwt model/vectors.f16.npy (~90 MB)
 ./run.sh                     # maakt .venv aan, installeert deps, start de server
 ```
 
@@ -82,22 +86,32 @@ uvicorn server.app:app --host 0.0.0.0 --port 8000
 
 ## Deployment: model-grootte als beperking
 
-Het model (~90 MB) staat in Git LFS. Dat is bewust klein gehouden zodat het binnen
-de gratis limieten van GitHub LFS past (1 GB opslag + 1 GB bandbreedte per maand).
-Voor lokaal thuisgebruik door 1–2 apparaten is dit ruim voldoende.
+**Ja, de model-grootte is een beperking, en die kwam al bij het opzetten naar boven.**
+De bedoeling was het getrimde model (~90 MB) via **Git LFS** in de repo te zetten.
+De omgeving waarin deze repo is opgebouwd staat echter alleen uitgaand verkeer naar
+een beperkte lijst hosts toe, en **`lfs.github.com` is daar geblokkeerd** — de gewone
+git-push lukt, maar de LFS-upload werd geweigerd (`Forbidden`). Datzelfde soort
+egress-/opslaglimiet kom je tegen bij veel (gratis) hostingplatforms.
 
-Zaken om rekening mee te houden en oplossingen:
+Gekozen oplossing: **het model niet in de repo, maar lokaal reproduceerbaar** met
+`./build_model.sh`. Dat is bewust klein en herbouwbaar gehouden. Voordelen: geen
+LFS-bandbreedte nodig, repo blijft klein, en het model is altijd exact herbouwbaar
+uit een publiek spaCy-model.
 
-- **GitHub LFS-bandbreedte.** Elke `git lfs pull` telt mee. Bij lokaal gebruik kloon
-  je zelden, dus geen probleem. Loop je er ooit tegenaan: kopieer het `model/`-mapje
-  handmatig tussen machines, of host het bestand ergens anders en pas `run.sh` aan om
-  het te downloaden.
-- **Kleiner of groter model.** Pas het aantal woorden aan bij het bouwen
-  (`python tools/extract_model.py 100000`). Minder woorden = kleiner bestand, maar
-  minder invoerwoorden worden herkend.
+Andere opties, afhankelijk van je situatie:
+
+- **Wél LFS gebruiken.** Op een machine met normale internettoegang kun je het model
+  alsnog aan LFS toevoegen: bouw het, dan
+  `git add -f model/vectors.f16.npy && git commit && git push`. De `.gitattributes`
+  is er al op ingesteld. Houd rekening met de gratis LFS-limieten (1 GB opslag +
+  1 GB bandbreedte/maand) — voor 1–2 apparaten ruim voldoende.
+- **Handmatig kopiëren.** Bouw het model op één machine en kopieer het `model/`-mapje
+  naar het tweede apparaat (USB/scp). Geen download of LFS nodig.
+- **Kleiner of groter model.** Pas het aantal woorden aan: `./build_model.sh 100000`.
+  Minder woorden = kleiner bestand, maar minder invoerwoorden worden herkend.
 - **RAM.** De server houdt de matrix als `float32` in geheugen (~180 MB bij 150k
   woorden). Elke moderne laptop/mini-PC trekt dit moeiteloos.
-- **Wil je het toch in de cloud zetten?** Kies een host die persistente bestanden of
-  Docker-images ondersteunt (het model in de image bakken of via LFS pullen bij de
-  build). Puur statische hosting werkt niet, omdat er een backend nodig is voor de
+- **Cloud i.p.v. thuisnetwerk?** Kies een host die persistente bestanden of
+  Docker-images ondersteunt (bak het model in de image, of bouw het bij de deploy).
+  Puur statische hosting werkt niet: er is een backend nodig voor de
   nearest-neighbour-berekening.

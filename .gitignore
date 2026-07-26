@@ -2,3 +2,9 @@
 __pycache__/
 *.pyc
 .DS_Store
+
+# Generated vector store — built locally with build_model.sh / tools/extract_model.py.
+# Not committed because this repo's build environment cannot reach lfs.github.com;
+# see the README "Deployment: model-grootte" section.
+model/vectors.f16.npy
+model/vocab.txt

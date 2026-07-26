@@ -1,0 +1,6 @@
+# Extra dependencies only needed to (re)build the vector store from the
+# spaCy Dutch model. Not required to run the app.
+-r requirements.txt
+spacy>=3.7,<3.9
+# Download the model itself with:
+#   python -m spacy download nl_core_news_lg
